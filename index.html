@@ -1735,7 +1735,7 @@ function cardMusic(params){
   byId('local').hidden=!localEntry&&!local;
   library.value=source();
   choose.textContent=localEntry?'更换本地音乐':'导入本地音乐';
-  play.disabled=!current;remove.hidden=!local;
+  play.disabled=!current;remove.hidden=!local;remove.disabled=!local;
   play.setAttribute('aria-pressed',String(on));byId('play-label').textContent=on?'暂停':'播放';
   mute.setAttribute('aria-pressed',String(prefs.muted));byId('mute-label').textContent=prefs.muted?'取消静音':'静音';
   level.value=String(prefs.volume);byId('level').textContent=prefs.volume+'%';
