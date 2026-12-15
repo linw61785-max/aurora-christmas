@@ -1,6 +1,6 @@
 # 极光之夜 · Aurora Christmas
 
-一张自带三维场景和音乐的静态圣诞贺卡。打开仓库的 GitHub Pages 站点即可使用。访客无需登录。
+一张自带三维场景和音乐的静态圣诞贺卡。[打开极光之夜](https://linw61785-max.github.io/aurora-christmas/)，访客无需登录。
 
 ## 制作贺卡
 
