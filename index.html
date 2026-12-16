@@ -1672,7 +1672,7 @@ function cardMusic(params){
  let localEntry=null;
  for(const track of window.cardTracks||[]){
   if(!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(track.id)||['none','local'].includes(track.id)||catalog.has(track.id))continue;
-  if(!/^[\w-]+\.(mp3|m4a|ogg|wav|aac|opus|flac)$/i.test(track.file))continue;
+  if(!/^[\w-][\w -]*\.(mp3|m4a|ogg|wav|aac|opus|flac)$/i.test(track.file))continue;
   const url=new URL(track.file,document.getElementById('catalog').src).href;
   catalog.set(track.id,{...track,url});
   byId('options').append(new Option(track.name,track.id));
