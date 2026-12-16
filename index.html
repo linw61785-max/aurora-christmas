@@ -75,6 +75,15 @@
 #sharing #notice{margin:8px 0 0;overflow-wrap:anywhere}
 #share-fallback{margin-top:10px}
 @media(max-height:500px){#settings{bottom:65px;max-height:calc(100% - 77px);padding:16px}}
+#listener{display:flex;align-items:center;gap:2px;border:1px solid #bed8e328;background:#071f2d74;backdrop-filter:blur(14px);border-radius:30px;padding-right:13px;color:#fff4dc}
+#listener[hidden]{display:none}
+#listener #music-mute{background:none;border:none;box-shadow:none;backdrop-filter:none;width:38px;height:100%}
+#listener #music-mute-label{display:none}
+#listener #music-volume{width:clamp(50px,20vw,86px);height:100%;min-height:30px;padding:0;margin:0;accent-color:#ffdb9f;cursor:pointer}
+#listener #music-volume:focus-visible{outline:1px solid #ffdb9f;outline-offset:1px}
+#card[data-mode="gift"] .toolbar{gap:clamp(5px,2.3vw,9px)}
+#card-tip{position:absolute;bottom:calc(100% + 10px);right:0;max-width:100%;width:max-content;margin:0;padding:6px 12px;background:#071c2bd9;border:1px solid #bed8e32b;border-radius:16px;color:#ffe7bf;font-size:13px;pointer-events:none}
+@media(max-aspect-ratio:1/1){#card-tip{right:50%;transform:translateX(50%)}}
 </style>
 </head>
 <body>
@@ -83,10 +92,12 @@
 <div id="greeting"><h1>Merry Christmas</h1><p class="subtitle">圣诞快乐 · 2026</p><div id="personal" hidden><p id="recipient" dir="auto"></p><p id="wish-text" dir="auto"></p></div></div>
 
 <nav class="toolbar" aria-label="贺卡操作">
+<p id="card-tip" role="status" hidden></p>
 <button class="tool" id="pause" aria-label="暂停动画" title="暂停" aria-pressed="false"><svg class="pause-icon" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg><svg class="play-icon" viewBox="0 0 24 24"><path d="m9 5 10 7-10 7Z"/></svg></button>
 <button class="tool" id="replay" aria-label="重播入场" title="重播"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 8M4 4v6h6"/></svg></button>
 <button class="tool" id="fullscreen" aria-label="进入全屏" title="全屏"><svg viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M8 21H3v-5"/></svg></button>
 <button class="tool" id="customize" aria-label="个性化设置" title="个性化" aria-expanded="false" aria-controls="settings"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5" fill="#0b2636"/><circle cx="15" cy="17" r="2.5" fill="#0b2636"/></svg></button>
+<div id="listener" hidden></div>
 </nav>
 <section id="settings" aria-label="个性化设置" hidden>
 <div class="panel-top"><strong>寄一份星光</strong><button class="close" id="close" aria-label="关闭设置">×</button></div>
@@ -1661,13 +1672,18 @@ function edgeSparkles(vertices,sites){
 }
 </script><script id="catalog" src="./assets/music/catalog.js"></script><script>// Local and published soundtracks use detached HTMLAudioElements. During a
 // switch, keep the previous player only until the replacement fades in.
-function cardMusic(params){
+function cardMusic(params,shared){
  'use strict';
  const byId=id=>document.getElementById('music-'+id);
  const file=byId('file'),play=byId('play'),mute=byId('mute'),choose=byId('choose'),remove=byId('remove');
  const level=byId('volume'),library=byId('library'),info=byId('info'),error=byId('error');
  const key='aurora-christmas-v2.music',prefs={volume:40,muted:false,paused:false,source:'local'};
- const shared=['name','wish','bgm'].some(key=>params.has(key));
+ const listener=document.getElementById('listener'),tip=document.getElementById('card-tip');
+ if(shared){
+  mute.classList.add('tool');
+  level.setAttribute('aria-label','音乐音量');
+  listener.append(mute,level);
+ }
  const catalog=new Map();
  let localEntry=null;
  for(const track of window.cardTracks||[]){
@@ -1675,7 +1691,7 @@ function cardMusic(params){
   if(!/^[\w-][\w -]*\.(mp3|m4a|ogg|wav|aac|opus|flac)$/i.test(track.file))continue;
   const url=new URL(track.file,document.getElementById('catalog').src).href;
   catalog.set(track.id,{...track,url});
-  byId('options').append(new Option(track.name,track.id));
+  if(!shared)byId('options').append(new Option(track.name,track.id));
  }
  let storageWarning='',configWarning='',problem='';
  function warnings(){error.textContent=[problem,storageWarning,configWarning].filter(Boolean).join(' ');}
@@ -1729,6 +1745,17 @@ function cardMusic(params){
  function wanted(){return current&&!current.ended&&!prefs.paused&&(!animationPaused||solo);}
  function source(){return (pending||current)?.source||'none';}
  function ui(){
+  mute.setAttribute('aria-pressed',String(prefs.muted));
+  level.value=String(prefs.volume);
+  if(shared){
+   listener.hidden=!(current||pending);
+   mute.title=prefs.muted?'取消静音 (M)':'静音 (M)';
+   mute.setAttribute('aria-label',mute.title);
+   level.title='音量 '+prefs.volume+'%';
+   const prompt=waiting&&wanted()?'轻触开启音乐':problem?'音乐暂时无法播放':'';
+   tip.textContent=prompt;tip.hidden=!prompt;
+   return;
+  }
   const on=!!running(),name=current?.name||broken;
   byId('track').textContent=pending?'正在读取 '+pending.name:name||'尚未选择音乐';
   const local=source()==='local';
@@ -1737,8 +1764,8 @@ function cardMusic(params){
   choose.textContent=localEntry?'更换本地音乐':'导入本地音乐';
   play.disabled=!current;remove.hidden=!local;remove.disabled=!local;
   play.setAttribute('aria-pressed',String(on));byId('play-label').textContent=on?'暂停':'播放';
-  mute.setAttribute('aria-pressed',String(prefs.muted));byId('mute-label').textContent=prefs.muted?'取消静音':'静音';
-  level.value=String(prefs.volume);byId('level').textContent=prefs.volume+'%';
+  byId('mute-label').textContent=prefs.muted?'取消静音':'静音';
+  byId('level').textContent=prefs.volume+'%';
   info.textContent=(waiting&&wanted()?'轻触页面开启音乐。':current&&animationPaused&&!solo&&!prefs.paused?'音乐已随动画暂停。':'')+
    (local?'本地音乐仅本机可用，不会上传。':source()==='none'?'选择音乐库中的曲目即可随链接分享。':'音乐库曲目 · 可随链接分享');
   warnings();
@@ -1886,8 +1913,8 @@ function cardMusic(params){
   };
   a.loop=true;a.src=t.url;a.load();
  }
- choose.addEventListener('click',()=>file.click());
- file.addEventListener('change',()=>{
+ if(!shared)choose.addEventListener('click',()=>file.click());
+ if(!shared)file.addEventListener('change',()=>{
   const blob=file.files?.[0];file.value='';
   if(!blob)return;
   loadTrack({name:blob.name,blob});
@@ -1912,10 +1939,10 @@ function cardMusic(params){
   solo=waiting=false;broken=problem='';prefs.paused=false;
   prefs.source='none';save();ui();
  }
- remove.addEventListener('click',()=>{
+ if(!shared)remove.addEventListener('click',()=>{
   localEntry=null;silence();persist(null);
  });
- play.addEventListener('click',()=>{
+ if(!shared)play.addEventListener('click',()=>{
   if(!current)return;
   if(running()||current.starting){prefs.paused=true;solo=false;stop();}
   else{
@@ -1937,7 +1964,7 @@ function cardMusic(params){
   if(entry)loadTrack(entry,restore);
   else{problem='找不到这首音乐，贺卡将静音播放。';ui();}
  }
- library.addEventListener('change',()=>select(library.value));
+ if(!shared)library.addEventListener('change',()=>select(library.value));
  // Some touch browsers do not synthesize a click on the empty card. Let
  // buttons process their own actions before unlocking via the click handler.
  document.addEventListener('pointerup',e=>{
@@ -1948,12 +1975,12 @@ function cardMusic(params){
  ui();
  const initial=shared?(params.get('bgm')||'none'):prefs.source;
  if(initial!=='none'&&initial!=='local')select(initial,true);
- store('get').then(entry=>{
+ if(!shared)store('get').then(entry=>{
   if(!entry||revision)return;
   localEntry=entry;
-  if(!shared&&!sequence&&initial==='local')loadTrack(entry,true);
+  if(!sequence&&initial==='local')loadTrack(entry,true);
   else ui();
- }).catch(()=>{if(!shared&&!sequence){storageWarning='无法读取本地音乐，仍可选择文件播放。';warnings();}});
+ }).catch(()=>{if(!sequence){storageWarning='无法读取本地音乐，仍可选择文件播放。';warnings();}});
  return {setAnimation,toggleMute,gesture,source,loading:()=>!!pending};
 }
 </script><script>(() => {
@@ -1973,6 +2000,9 @@ function cardMusic(params){
  const greeting=document.getElementById('greeting'),speed=document.getElementById('speed'),rate=document.getElementById('rate');
  let time=0,paused=false,last=performance.now(),W=0,H=0,mobile=false,dpr=1,angle=0,dirty=true;
  const params=new URLSearchParams(location.search);
+ // Earlier links had no mode flag. They still carry a greeting or music ID.
+ const receiving=params.get('mode')==='gift'||['name','wish','bgm'].some(k=>params.has(k));
+ card.setAttribute('data-mode',receiving?'gift':'editor');
  const nameInput=document.getElementById('name'),wishInput=document.getElementById('wish');
  const personal=document.getElementById('personal'),message=document.getElementById('wish-text');
  const note=document.getElementById('notice'),fallback=document.getElementById('share-fallback');
@@ -1981,7 +2011,7 @@ function cardMusic(params){
  wishInput.value=(params.get('wish')||'').slice(0,120);
  function speedDisplay(){rate.textContent=Number(speed.value).toFixed(2)+' ×';}
  if(params.has('speed')&&Number.isFinite(+params.get('speed')))speed.value=clamp(+params.get('speed'),0,2);
- speedDisplay();speed.oninput=speedDisplay;
+ speedDisplay();if(!receiving)speed.oninput=speedDisplay;
  function updateText(){
   recipient=nameInput.value.trim()?nameInput.value:'';
   wish=wishInput.value.trim()?wishInput.value:'';
@@ -1992,11 +2022,13 @@ function cardMusic(params){
   if(W&&H)resize();
  }
  updateText();
- nameInput.addEventListener('input',updateText);wishInput.addEventListener('input',updateText);
- document.getElementById('reset-card').addEventListener('click',()=>{
+ if(!receiving){
+  nameInput.addEventListener('input',updateText);wishInput.addEventListener('input',updateText);
+  document.getElementById('reset-card').addEventListener('click',()=>{
   nameInput.value=wishInput.value='';updateText();fallback.hidden=true;note.textContent='已恢复默认祝福。';
- });
- const music=cardMusic(params);
+  });
+ }
+ const music=cardMusic(params,receiving);
  const pause=document.getElementById('pause'),replay=document.getElementById('replay');
  function setPause(value,restart=false){
   dirty=true;paused=value;pause.setAttribute('aria-pressed',String(value));
@@ -2011,16 +2043,19 @@ function cardMusic(params){
  let hideAt=Infinity,controlsHidden=false;
  function showControls(){
   if(controlsHidden){card.setAttribute('data-controls','visible');controlsHidden=false;}
-  hideAt=isFull()&&settings.hidden?performance.now()+3000:Infinity;
+  hideAt=(receiving||isFull())&&settings.hidden?performance.now()+3000:Infinity;
  }
  function panel(open){
+  if(receiving)return;
   settings.hidden=!open;customize.setAttribute('aria-expanded',String(open));
   if(!open)customize.focus();
   showControls();
  }
- customize.addEventListener('click',()=>panel(settings.hidden));
- document.getElementById('close').addEventListener('click',()=>panel(false));
- for(const type of ['pointermove','pointerdown','touchstart'])document.addEventListener(type,showControls,{passive:true});
+ if(!receiving){
+  customize.addEventListener('click',()=>panel(settings.hidden));
+  document.getElementById('close').addEventListener('click',()=>panel(false));
+ }
+ for(const type of ['pointermove','pointerdown','pointerup','touchstart'])document.addEventListener(type,showControls,{passive:true});
  document.addEventListener('keydown',e=>{
   showControls();
   if(e.key==='Escape'){
@@ -2029,7 +2064,7 @@ function cardMusic(params){
   }
   if(e.defaultPrevented||e.isComposing||e.keyCode===229||e.metaKey||e.ctrlKey||e.altKey)return;
   const target=e.composedPath?.()[0]||e.target||document.activeElement;
-  if(target?.isContentEditable||target?.closest?.('input, textarea, select, [role="textbox"], [role="combobox"]'))return;
+  if(!receiving&&(target?.isContentEditable||target?.closest?.('input, textarea, select, [role="textbox"], [role="combobox"]')))return;
   const key=e.code==='Space'?' ':e.key?.toLowerCase();
   const shortcut=[' ','f','r','m'].includes(key);
   if(shortcut)e.preventDefault();
@@ -2044,7 +2079,12 @@ function cardMusic(params){
   try{
    if(isFull())await (document.exitFullscreen||document.webkitExitFullscreen).call(document);
    else await (card.requestFullscreen||card.webkitRequestFullscreen).call(card);
-  }catch(e){document.getElementById('notice').textContent='当前浏览器不支持网页全屏，可用浏览器的全屏功能。';panel(true);}
+  }catch(e){
+   if(receiving){
+    const tip=document.getElementById('card-tip');
+    tip.textContent='请使用浏览器的全屏功能';tip.hidden=false;showControls();
+   }else{note.textContent='当前浏览器不支持网页全屏，可用浏览器的全屏功能。';panel(true);}
+  }
  });
  function fullscreenChanged(){
   const active=isFull();
@@ -2057,6 +2097,10 @@ function cardMusic(params){
  document.addEventListener('webkitfullscreenchange',fullscreenChanged);
  // Create an independent snapshot. Never copy local URLs, fragments or
  // unrelated query parameters, and never mutate a received link while editing.
+ if(receiving){
+  // Only the listening controls have been moved out of the editor.
+  customize.remove();settings.remove();showControls();
+ }else{
  const nativeShare=document.getElementById('native-share');
  nativeShare.hidden=typeof navigator.share!=='function';
  settings.addEventListener('input',()=>{fallback.hidden=true;note.textContent='姓名和祝福会写入链接，请只分享给合适的人。';});
@@ -2071,6 +2115,7 @@ function cardMusic(params){
    note.textContent='请从已发布的 GitHub Pages 网页打开贺卡，再生成在线链接。';return;
   }
   const link=new URL('./',location.href);
+  link.searchParams.set('mode','gift');
   if(recipient)link.searchParams.set('name',recipient);
   if(wish)link.searchParams.set('wish',wish);
   link.searchParams.set('bgm',bgm);
@@ -2085,6 +2130,7 @@ function cardMusic(params){
  }
  document.getElementById('share').addEventListener('click',()=>sendCard(false));
  nativeShare.addEventListener('click',()=>sendCard(true));
+ }
 
  // Personal text occupies spare room only. Never feed its height back into
  // the camera projection. Extreme manual line breaks remain scrollable.
